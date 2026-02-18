@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>PokéMMO Online</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323:wght@400&display=swap');
+
+  :root {
+    --bg: #0a0a1a;
+    --surface: #12122a;
+    --card: #1a1a3a;
+    --border: #3a3a6a;
+    --accent: #ffcc00;
+    --accent2: #ff6b35;
+    --green: #44ff88;
+    --red: #ff4466;
+    --blue: #44aaff;
+    --purple: #cc44ff;
+    --text: #e8e8ff;
+    --muted: #888aaa;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'VT323', monospace;
+    font-size: 20px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Pixel art star background */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      radial-gradient(1px 1px at 20% 30%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 60% 70%, rgba(255,255,255,0.3) 0%, transparent 100%),
+      radial-gradient(1px 1px at 80% 20%, rgba(255,255,255,0.35) 0%, transparent 100%),
+      radial-gradient(1px 1px at 40% 80%, rgba(255,255,255,0.25) 0%, transparent 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #app { position: relative; z-index: 1; }
+
+  /* ── Screens ── */
+  .screen {
+    display: none;
+    min-height: 100vh;
+    padding: 20px;
+    max-width: 800px;
+    margin: 0 auto;
+  }
+  .screen.active { display: block; }
+
+  /* ── Pixel border ── */
+  .pixel-box {
+    background: var(--card);
+    border: 3px solid var(--border);
+    box-shadow: 4px 4px 0 #000, inset 0 0 0 1px rgba(255,255,255,0.05);
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  /* ── Title ── */
+  .game-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 28px;
+    color: var(--accent);
+    text-align: center;
+    text-shadow: 4px 4px 0 #000, 0 0 20px rgba(255,204,0,0.5);
+    padding: 40px 0 10px;
+    line-height: 1.4;
+  }
+  .game-subtitle {
+    font-size: 18px;
+    color: var(--muted);
+    text-align: center;
+    margin-bottom: 40px;
+  }
+
+  /* ── Inputs & Buttons ── */
+  input[type=text] {
+    background: var(--surface);
+    border: 3px solid var(--border);
+    color: var(--text);
+    font-family: 'VT323', monospace;
+    font-size: 22px;
+    padding: 10px 14px;
+    width: 100%;
+    outline: none;
+    box-shadow: inset 2px 2px 0 #000;
+  }
+  input[type=text]:focus { border-color: var(--accent); }
+
+  .btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    padding: 12px 20px;
+    border: 3px solid;
+    cursor: pointer;
+    background: transparent;
+    transition: transform 0.1s, box-shadow 0.1s;
+    box-shadow: 3px 3px 0 #000;
+    letter-spacing: 1px;
+  }
+  .btn:active { transform: translate(2px,2px); box-shadow: 1px 1px 0 #000; }
+  .btn-yellow { color: var(--accent); border-color: var(--accent); }
+  .btn-yellow:hover { background: rgba(255,204,0,0.15); }
+  .btn-green  { color: var(--green); border-color: var(--green); }
+  .btn-green:hover { background: rgba(68,255,136,0.1); }
+  .btn-red    { color: var(--red); border-color: var(--red); }
+  .btn-red:hover { background: rgba(255,68,102,0.1); }
+  .btn-blue   { color: var(--blue); border-color: var(--blue); }
+  .btn-blue:hover { background: rgba(68,170,255,0.1); }
+  .btn-purple { color: var(--purple); border-color: var(--purple); }
+  .btn-purple:hover { background: rgba(204,68,255,0.1); }
+  .btn:disabled { opacity:0.4; cursor:not-allowed; }
+
+  .btn-row { display:flex; gap:10px; flex-wrap:wrap; }
+
+  label { display:block; color:var(--muted); font-size:16px; margin-bottom:6px; }
+
+  /* ── Pokemon sprite (via PokeAPI) ── */
+  .poke-sprite {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    width: 96px; height: 96px;
+  }
+  .poke-sprite-lg {
+    image-rendering: pixelated;
+    width: 120px; height: 120px;
+  }
+
+  /* ── Starter pick ── */
+  .starter-grid {
+    display: flex; gap: 16px; flex-wrap: wrap; justify-content: center;
+    margin: 20px 0;
+  }
+  .starter-card {
+    pixel-box: 1;
+    background: var(--card);
+    border: 3px solid var(--border);
+    padding: 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.15s;
+    box-shadow: 4px 4px 0 #000;
+    min-width: 130px;
+  }
+  .starter-card:hover { border-color: var(--accent); transform: translateY(-3px); }
+  .starter-card.selected { border-color: var(--green); background: rgba(68,255,136,0.05); }
+  .starter-card .poke-name {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    color: var(--accent);
+    margin-top: 8px;
+  }
+  .starter-card .poke-type {
+    font-size: 15px; color: var(--muted); margin-top: 4px;
+  }
+
+  /* ── HP Bar ── */
+  .hp-wrap { margin: 6px 0; }
+  .hp-label { font-size: 15px; color: var(--muted); margin-bottom: 3px; }
+  .hp-bar-bg { background: #000; border: 2px solid var(--border); height: 14px; }
+  .hp-bar-fill {
+    height: 100%;
+    transition: width 0.4s;
+    background: var(--green);
+  }
+  .hp-bar-fill.yellow { background: var(--accent); }
+  .hp-bar-fill.red { background: var(--red); }
+
+  /* ── Battle screen ── */
+  #battleScreen {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .battle-arena {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 20px;
+    background: linear-gradient(180deg, #1a2a1a 0%, #0a1a0a 100%);
+    border: 3px solid var(--border);
+    box-shadow: 4px 4px 0 #000;
+    min-height: 200px;
+    position: relative;
+  }
+  .battle-side { text-align: center; }
+  .battle-info { min-width: 140px; }
+  .battle-poke-name {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+
+  /* ── Log box ── */
+  .log-box {
+    background: var(--surface);
+    border: 3px solid var(--border);
+    box-shadow: 4px 4px 0 #000;
+    padding: 12px;
+    height: 100px;
+    overflow-y: auto;
+    font-size: 18px;
+    line-height: 1.5;
+  }
+  .log-box p { margin: 0; }
+  .log-box p:last-child { color: var(--accent); }
+
+  /* ── HUD ── */
+  .hud {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--surface);
+    border-bottom: 3px solid var(--border);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .hud-coins { color: var(--accent); }
+  .hud-level { color: var(--blue); }
+  .hud-name  { color: var(--green); }
+  .hud-room  { color: var(--muted); }
+
+  /* ── Tabs ── */
+  .tab-bar {
+    display: flex;
+    gap: 0;
+    border-bottom: 3px solid var(--border);
+    margin-bottom: 16px;
+  }
+  .tab {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    padding: 10px 14px;
+    cursor: pointer;
+    color: var(--muted);
+    border: none; background: transparent;
+    border-bottom: 3px solid transparent;
+    margin-bottom: -3px;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* ── Room lobby ── */
+  .player-list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+  .player-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    background: var(--surface);
+    border: 2px solid var(--border);
+  }
+  .player-row.is-you { border-color: var(--green); }
+  .player-row img { width:40px; height:40px; image-rendering: pixelated; }
+  .player-row .pname { font-family:'Press Start 2P',monospace; font-size:9px; color:var(--text); }
+  .player-row .ppoke { font-size:16px; color:var(--muted); }
+  .host-badge {
+    font-size:13px; color:var(--accent);
+    margin-left: auto;
+  }
+
+  /* ── Pokemon team ── */
+  .team-grid { display:flex; gap:10px; flex-wrap:wrap; }
+  .poke-card {
+    background: var(--surface);
+    border: 3px solid var(--border);
+    padding: 12px;
+    text-align: center;
+    cursor: pointer;
+    box-shadow: 3px 3px 0 #000;
+    flex: 0 0 140px;
+  }
+  .poke-card:hover { border-color: var(--blue); }
+  .poke-card.active-poke { border-color: var(--green); }
+  .poke-card .pk-name {
+    font-family:'Press Start 2P',monospace; font-size:8px;
+    color: var(--accent); margin: 6px 0 4px;
+  }
+  .poke-card .pk-lv { font-size:16px; color:var(--muted); }
+
+  /* ── Shop ── */
+  .shop-grid { display:flex; flex-wrap:wrap; gap:10px; }
+  .shop-item {
+    background: var(--surface);
+    border: 3px solid var(--border);
+    padding: 14px;
+    flex: 0 0 180px;
+    box-shadow: 3px 3px 0 #000;
+  }
+  .shop-item .item-name { font-family:'Press Start 2P',monospace; font-size:8px; color:var(--accent); margin-bottom:8px; }
+  .shop-item .item-cost { font-size:16px; color:var(--accent); margin-bottom:8px; }
+  .shop-item .item-desc { font-size:15px; color:var(--muted); margin-bottom:10px; }
+
+  /* ── PvP players ── */
+  .pvp-list { display:flex; flex-direction:column; gap:8px; }
+  .pvp-row {
+    display:flex; align-items:center; gap:12px;
+    padding:10px; background:var(--surface); border:2px solid var(--border);
+  }
+  .pvp-row img { width:40px; height:40px; image-rendering:pixelated; }
+  .pvp-row .pvp-name { font-family:'Press Start 2P',monospace; font-size:9px; flex:1; }
+
+  /* ── Notification ── */
+  #notif {
+    position: fixed; bottom:20px; right:20px; z-index:999;
+    background: var(--card);
+    border: 3px solid var(--accent);
+    box-shadow: 4px 4px 0 #000;
+    padding: 12px 18px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    color: var(--accent);
+    max-width: 300px;
+    display: none;
+    animation: slideIn 0.2s ease;
+  }
+  @keyframes slideIn { from { transform:translateX(100%); } to { transform:translateX(0); } }
+
+  /* ── Pokemon type colors ── */
+  .type-Fire    { color: #ff6b35; }
+  .type-Water   { color: #44aaff; }
+  .type-Grass   { color: #44ff88; }
+  .type-Electric{ color: #ffcc00; }
+  .type-Psychic { color: #ff44aa; }
+  .type-Normal  { color: #aaaacc; }
+  .type-Ghost   { color: #aa44cc; }
+  .type-Dragon  { color: #6644ff; }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width:6px; }
+  ::-webkit-scrollbar-track { background:var(--surface); }
+  ::-webkit-scrollbar-thumb { background:var(--border); }
+
+  .divider { border:none; border-top:2px solid var(--border); margin:12px 0; }
+  .room-code-display {
+    font-family:'Press Start 2P',monospace;
+    font-size:24px;
+    color:var(--accent);
+    text-align:center;
+    padding:16px;
+    background:var(--surface);
+    border:3px solid var(--border);
+    letter-spacing:6px;
+    box-shadow: 4px 4px 0 #000;
+    margin: 10px 0;
+  }
+
+  .section-title {
+    font-family:'Press Start 2P',monospace;
+    font-size:11px;
+    color:var(--muted);
+    margin-bottom:12px;
+    text-transform:uppercase;
+  }
+
+  .xp-bar-bg { background:#000; border:2px solid var(--border); height:8px; margin-top:4px; }
+  .xp-bar-fill { height:100%; background:var(--blue); transition:width 0.4s; }
+
+  .badge {
+    display:inline-block;
+    font-family:'Press Start 2P',monospace;
+    font-size:7px;
+    padding:3px 7px;
+    border:2px solid;
+  }
+  .badge-rare { color:var(--blue); border-color:var(--blue); }
+  .badge-epic { color:var(--purple); border-color:var(--purple); }
+  .badge-legendary { color:var(--accent); border-color:var(--accent); }
+  .badge-common { color:var(--muted); border-color:var(--muted); }
+
+  .capture-balls { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .ball-btn {
+    font-family:'Press Start 2P',monospace;
+    font-size:8px;
+    padding:8px 12px;
+    border:2px solid var(--border);
+    background:var(--surface);
+    color:var(--text);
+    cursor:pointer;
+    transition:border-color 0.15s;
+  }
+  .ball-btn:hover { border-color:var(--accent); }
+
+  .challenge-btn {
+    font-family:'Press Start 2P',monospace;
+    font-size:8px;
+    padding:6px 10px;
+    border:2px solid var(--purple);
+    color:var(--purple);
+    background:transparent;
+    cursor:pointer;
+  }
+  .challenge-btn:hover { background:rgba(204,68,255,0.1); }
+
+  #pvpBattleModal {
+    position:fixed; inset:0;
+    background:rgba(0,0,0,0.85);
+    display:none;
+    align-items:center;
+    justify-content:center;
+    z-index:500;
+  }
+  #pvpBattleModal.show { display:flex; }
+  .modal-box {
+    background:var(--card);
+    border:3px solid var(--purple);
+    box-shadow:6px 6px 0 #000;
+    padding:24px;
+    max-width:500px;
+    width:90%;
+  }
+  .modal-title {
+    font-family:'Press Start 2P',monospace;
+    font-size:12px;
+    color:var(--purple);
+    margin-bottom:16px;
+    text-align:center;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- ══════════════════════════════════════════════════ LOGIN SCREEN ══ -->
+<div id="loginScreen" class="screen active">
+  <div class="game-title">⚡ PokéMMO<br>Online</div>
+  <div class="game-subtitle">Multiplayer Pokémon Adventure</div>
+
+  <div class="pixel-box" style="max-width:420px;margin:0 auto;">
+    <div class="section-title">Enter Your Name</div>
+    <input type="text" id="playerNameInput" placeholder="Trainer name..." maxlength="16"/>
+    <div style="margin-top:20px;" class="section-title">Choose Your Starter</div>
+    <div class="starter-grid" id="starterGrid"></div>
+    <div style="margin-top:20px;" class="btn-row">
+      <button class="btn btn-yellow" onclick="doRegister()" style="flex:1">▶ START JOURNEY</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════ LOBBY SCREEN ══ -->
+<div id="lobbyScreen" class="screen">
+  <div style="padding-top:20px;">
+    <div class="section-title">🏠 MULTIPLAYER LOBBY</div>
+    <div class="pixel-box">
+      <div class="section-title">Create a Room</div>
+      <button class="btn btn-yellow" onclick="createRoom()">➕ CREATE ROOM</button>
+      <hr class="divider"/>
+      <div class="section-title">Join a Room</div>
+      <div style="display:flex;gap:10px;align-items:flex-end;">
+        <div style="flex:1">
+          <label>Room Code</label>
+          <input type="text" id="joinCodeInput" placeholder="XXXXXX" maxlength="6" style="text-transform:uppercase"/>
+        </div>
+        <button class="btn btn-blue" onclick="joinRoom()">JOIN</button>
+      </div>
+    </div>
+    <div id="roomPanel" style="display:none;">
+      <div class="pixel-box">
+        <div class="section-title">Room Code</div>
+        <div class="room-code-display" id="roomCodeDisplay">------</div>
+        <div class="section-title" style="margin-top:12px;">Players (<span id="playerCount">0</span>/8)</div>
+        <div class="player-list" id="playerListEl"></div>
+        <div id="hostControls" style="display:none;margin-top:12px;">
+          <button class="btn btn-green" onclick="startGame()" style="width:100%">▶▶ START GAME</button>
+        </div>
+        <div id="waitingMsg" style="display:none;text-align:center;color:var(--muted);margin-top:12px;">
+          Waiting for host to start...
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════ GAME SCREEN ══ -->
+<div id="gameScreen" class="screen">
+  <!-- HUD -->
+  <div class="hud">
+    <span class="hud-name" id="hudName">Trainer</span>
+    <span class="hud-level" id="hudLevel">Lv.1</span>
+    <span class="hud-coins" id="hudCoins">💰 0</span>
+    <span class="hud-room" id="hudRoom">Room: ---</span>
+  </div>
+
+  <!-- Tabs -->
+  <div style="padding:16px;">
+    <div class="tab-bar">
+      <button class="tab active" onclick="showTab('tabWorld')">🌍 WORLD</button>
+      <button class="tab" onclick="showTab('tabTeam')">🎴 TEAM</button>
+      <button class="tab" onclick="showTab('tabShop')">🛒 SHOP</button>
+      <button class="tab" onclick="showTab('tabPvP')">⚔️ PVP</button>
+    </div>
+
+    <!-- WORLD tab -->
+    <div id="tabWorld" class="tab-content active">
+      <div id="worldView">
+        <div class="section-title">🌿 WILD AREA</div>
+        <div class="pixel-box" style="text-align:center;">
+          <p style="color:var(--muted);margin-bottom:16px;">The grass rustles around you...</p>
+          <button class="btn btn-green" onclick="requestWild()" id="encounterBtn">🌿 SEARCH FOR POKÉMON</button>
+        </div>
+      </div>
+
+      <!-- Battle UI -->
+      <div id="battleView" style="display:none;">
+        <div id="battleScreen">
+          <div class="battle-arena" id="battleArena">
+            <!-- Wild side -->
+            <div class="battle-side" id="wildSide">
+              <img id="wildSprite" class="poke-sprite-lg" src="" alt="wild"/>
+              <div class="battle-info">
+                <div class="battle-poke-name" id="wildName">???</div>
+                <div class="hp-wrap">
+                  <div class="hp-label">HP</div>
+                  <div class="hp-bar-bg"><div class="hp-bar-fill" id="wildHpBar" style="width:100%"></div></div>
+                  <div id="wildHpText" style="font-size:14px;color:var(--muted)">?/?</div>
+                </div>
+                <div id="wildBadge" style="margin-top:6px;"></div>
+              </div>
+            </div>
+            <!-- Player side -->
+            <div class="battle-side" id="playerSide">
+              <img id="playerSprite" class="poke-sprite-lg" src="" alt="yours"/>
+              <div class="battle-info">
+                <div class="battle-poke-name" id="playerBattleName">---</div>
+                <div class="hp-wrap">
+                  <div class="hp-label">HP</div>
+                  <div class="hp-bar-bg"><div class="hp-bar-fill" id="playerHpBar" style="width:100%"></div></div>
+                  <div id="playerHpText" style="font-size:14px;color:var(--muted)">?/?</div>
+                </div>
+                <div class="xp-bar-bg"><div class="xp-bar-fill" id="playerXpBar" style="width:0%"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Log -->
+          <div class="log-box" id="battleLog"></div>
+
+          <!-- Actions -->
+          <div id="battleActions" class="pixel-box">
+            <div class="section-title">What will you do?</div>
+            <div class="btn-row" style="margin-bottom:10px;">
+              <button class="btn btn-red" onclick="battleAction('attack')" id="attackBtn">🥊 ATTACK</button>
+              <button class="btn btn-yellow" onclick="showCapture()" id="captureBtn">⚪ CAPTURE</button>
+              <button class="btn btn-blue" onclick="battleAction('flee')" id="fleeBtn">🏃 FLEE</button>
+            </div>
+            <div id="captureOptions" style="display:none;" class="capture-balls">
+              <button class="ball-btn" onclick="battleAction('capture','pokeball')">⚪ Poké (<span id="ballCount0">0</span>)</button>
+              <button class="ball-btn" onclick="battleAction('capture','greatball')">🔵 Great (<span id="ballCount1">0</span>)</button>
+              <button class="ball-btn" onclick="battleAction('capture','ultraball')">⚫ Ultra (<span id="ballCount2">0</span>)</button>
+              <button class="ball-btn btn-red" onclick="document.getElementById('captureOptions').style.display='none'">✕</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TEAM tab -->
+    <div id="tabTeam" class="tab-content">
+      <div class="section-title">🎴 YOUR TEAM</div>
+      <div class="team-grid" id="teamGrid"></div>
+    </div>
+
+    <!-- SHOP tab -->
+    <div id="tabShop" class="tab-content">
+      <div class="section-title">🛒 ITEM SHOP</div>
+      <div style="margin-bottom:16px;font-size:18px;color:var(--muted)">Your coins: <span style="color:var(--accent)" id="shopCoinsDisplay">0</span></div>
+      <div class="shop-grid" id="shopGrid"></div>
+    </div>
+
+    <!-- PvP tab -->
+    <div id="tabPvP" class="tab-content">
+      <div class="section-title">⚔️ PVP BATTLES</div>
+      <p style="color:var(--muted);margin-bottom:16px;font-size:16px;">Challenge other players in the room!</p>
+      <div class="pvp-list" id="pvpList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- PvP Battle Modal -->
+<div id="pvpBattleModal">
+  <div class="modal-box">
+    <div class="modal-title">⚔️ PVP BATTLE!</div>
+    <div id="pvpBattleContent">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <div style="text-align:center;">
+          <img id="pvpMySprite" class="poke-sprite" src="" alt=""/>
+          <div id="pvpMyName" style="font-family:'Press Start 2P',monospace;font-size:8px;color:var(--green);margin-top:6px;"></div>
+          <div class="hp-wrap" style="min-width:120px;">
+            <div class="hp-bar-bg"><div class="hp-bar-fill" id="pvpMyHp" style="width:100%"></div></div>
+          </div>
+        </div>
+        <div style="font-family:'Press Start 2P',monospace;font-size:16px;color:var(--purple)">VS</div>
+        <div style="text-align:center;">
+          <img id="pvpOppSprite" class="poke-sprite" src="" alt=""/>
+          <div id="pvpOppName" style="font-family:'Press Start 2P',monospace;font-size:8px;color:var(--red);margin-top:6px;"></div>
+          <div class="hp-wrap" style="min-width:120px;">
+            <div class="hp-bar-bg"><div class="hp-bar-fill" id="pvpOppHp" style="width:100%"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="log-box" id="pvpLog" style="height:80px;margin-bottom:12px;"></div>
+      <div class="btn-row">
+        <button class="btn btn-red" onclick="pvpAttack()" id="pvpAttackBtn" style="flex:1">🥊 ATTACK</button>
+        <button class="btn btn-blue" onclick="closePvpModal()" id="pvpCloseBtn" style="display:none">CLOSE</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Challenge notification -->
+<div id="challengeNotif" style="position:fixed;bottom:80px;right:20px;z-index:998;display:none;" class="pixel-box">
+  <div style="font-family:'Press Start 2P',monospace;font-size:10px;color:var(--purple);margin-bottom:10px;">
+    <span id="challengerName">???</span> challenges you!
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-green" onclick="acceptChallenge()">ACCEPT</button>
+    <button class="btn btn-red" onclick="declineChallenge()">DECLINE</button>
+  </div>
+</div>
+
+<!-- Notification -->
+<div id="notif"></div>
+
+</div><!-- #app -->
+
+<script>
+// ──────────────────────────────────────────────────────────────────────────────
+// GAME STATE
+// ──────────────────────────────────────────────────────────────────────────────
+const socket = io();
+let myPlayer = null;
+let myRoomCode = null;
+let isHost = false;
+let currentChallengerId = null;
+let pvpOpponentData = null;
+
+const STARTERS = [
+  { id:1,  name:'Bulbasaur',  type:'Grass' },
+  { id:4,  name:'Charmander', type:'Fire' },
+  { id:7,  name:'Squirtle',   type:'Water' },
+  { id:25, name:'Pikachu',    type:'Electric' },
+];
+
+const SHOP_ITEMS = [
+  { id:'pokeball',    name:'Poké Ball',     cost:50,  desc:'Basic capture ball' },
+  { id:'greatball',   name:'Great Ball',    cost:100, desc:'1.5x capture rate' },
+  { id:'ultraball',   name:'Ultra Ball',    cost:200, desc:'2x capture rate' },
+  { id:'potion',      name:'Potion',        cost:80,  desc:'Heals 20 HP' },
+  { id:'superpotion', name:'Super Potion',  cost:150, desc:'Heals 50 HP' },
+  { id:'xpboost',     name:'XP Boost',      cost:120, desc:'+100 XP instantly' },
+];
+
+let selectedStarterId = 1;
+
+// ──────────────────────────────────────────────────────────────────────────────
+// INIT
+// ──────────────────────────────────────────────────────────────────────────────
+function init() {
+  renderStarterGrid();
+  renderShop();
+}
+
+function spriteUrl(id) {
+  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
+}
+function spriteBackUrl(id) {
+  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/back/${id}.png`;
+}
+
+function renderStarterGrid() {
+  const g = document.getElementById('starterGrid');
+  g.innerHTML = STARTERS.map(s => `
+    <div class="starter-card ${s.id===selectedStarterId?'selected':''}" onclick="selectStarter(${s.id})" id="starter_${s.id}">
+      <img src="${spriteUrl(s.id)}" class="poke-sprite"/>
+      <div class="poke-name">${s.name}</div>
+      <div class="poke-type type-${s.type}">${s.type}</div>
+    </div>
+  `).join('');
+}
+
+function selectStarter(id) {
+  selectedStarterId = id;
+  document.querySelectorAll('.starter-card').forEach(c => c.classList.remove('selected'));
+  document.getElementById('starter_'+id)?.classList.add('selected');
+}
+
+function doRegister() {
+  const name = document.getElementById('playerNameInput').value.trim();
+  if (!name) return notify('Enter your name!');
+  socket.emit('register', { name, starterId: selectedStarterId });
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// SOCKET EVENTS
+// ──────────────────────────────────────────────────────────────────────────────
+socket.on('registered', ({ player }) => {
+  myPlayer = player;
+  showScreen('lobbyScreen');
+  notify(`Welcome, ${player.name}!`);
+});
+
+socket.on('roomCreated', ({ code }) => {
+  myRoomCode = code;
+  isHost = true;
+  document.getElementById('roomCodeDisplay').textContent = code;
+  document.getElementById('roomPanel').style.display = 'block';
+  document.getElementById('hostControls').style.display = 'block';
+  document.getElementById('waitingMsg').style.display = 'none';
+  notify(`Room ${code} created!`);
+});
+
+socket.on('joinedRoom', ({ code }) => {
+  myRoomCode = code;
+  isHost = false;
+  document.getElementById('roomCodeDisplay').textContent = code;
+  document.getElementById('roomPanel').style.display = 'block';
+  document.getElementById('hostControls').style.display = 'none';
+  document.getElementById('waitingMsg').style.display = 'block';
+  notify(`Joined room ${code}!`);
+});
+
+socket.on('roomUpdate', (room) => {
+  if (!room) return;
+  document.getElementById('playerCount').textContent = room.players.length;
+  document.getElementById('playerListEl').innerHTML = room.players.map(p => `
+    <div class="player-row ${p.id===socket.id?'is-you':''}">
+      <img src="${spriteUrl(p.id||1)}" onerror="this.style.display='none'"/>
+      <div>
+        <div class="pname">${p.name}${p.id===socket.id?' (YOU)':''}</div>
+        <div class="ppoke">🎴 ${p.pokemon}</div>
+      </div>
+      ${p.id===room.host?'<span class="host-badge">★ HOST</span>':''}
+    </div>
+  `).join('');
+});
+
+socket.on('gameStarted', () => {
+  showScreen('gameScreen');
+  updateHud();
+  renderTeam();
+  renderPvpList();
+  notify('Game started!');
+});
+
+socket.on('error', (msg) => notify('⚠ '+msg));
+
+// ──────────────────────────────────────────────────────────────────────────────
+// ROOM ACTIONS
+// ──────────────────────────────────────────────────────────────────────────────
+function createRoom() {
+  if (!myPlayer) return notify('Register first!');
+  socket.emit('createRoom');
+}
+
+function joinRoom() {
+  if (!myPlayer) return notify('Register first!');
+  const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
+  if (!code) return notify('Enter a room code!');
+  socket.emit('joinRoom', { code });
+}
+
+function startGame() {
+  socket.emit('startGame');
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// WILD BATTLES
+// ──────────────────────────────────────────────────────────────────────────────
+function requestWild() {
+  socket.emit('requestWild');
+  document.getElementById('encounterBtn').disabled = true;
+  document.getElementById('encounterBtn').textContent = '...Searching...';
+}
+
+socket.on('wildEncounter', ({ wild }) => {
+  showBattleView(wild);
+});
+
+function showBattleView(wild) {
+  document.getElementById('worldView').style.display = 'none';
+  document.getElementById('battleView').style.display = 'block';
+  updateBattleUI(wild);
+  addLog(`A wild ${wild.name} appeared! (Lv.${wild.level})`);
+  setBattleActions(true);
+}
+
+function updateBattleUI(wild) {
+  if (!myPlayer) return;
+  const pk = myPlayer.pokemon[myPlayer.activePokemonIndex];
+
+  document.getElementById('wildSprite').src = spriteUrl(wild.id);
+  document.getElementById('wildName').textContent = `${wild.name} Lv.${wild.level}`;
+  document.getElementById('wildHpText').textContent = `${wild.currentHp}/${wild.maxHp}`;
+  const wildPct = Math.max(0, (wild.currentHp/wild.maxHp)*100);
+  setHpBar('wildHpBar', wildPct);
+  const rarityMap = {common:'badge-common',uncommon:'badge-rare',rare:'badge-rare',epic:'badge-epic',legendary:'badge-legendary'};
+  document.getElementById('wildBadge').innerHTML = `<span class="badge ${rarityMap[wild.rarity]||'badge-common'}">${wild.rarity}</span>`;
+
+  if (pk) {
+    document.getElementById('playerSprite').src = spriteBackUrl(pk.id);
+    document.getElementById('playerBattleName').textContent = `${pk.name} Lv.${pk.level}`;
+    document.getElementById('playerHpText').textContent = `${pk.currentHp}/${pk.maxHp}`;
+    const pkPct = Math.max(0, (pk.currentHp/pk.maxHp)*100);
+    setHpBar('playerHpBar', pkPct);
+    const xpNeeded = pk.level * pk.level * 10;
+    document.getElementById('playerXpBar').style.width = Math.min(100,(pk.xp/xpNeeded)*100)+'%';
+  }
+}
+
+function setHpBar(id, pct) {
+  const el = document.getElementById(id);
+  el.style.width = pct+'%';
+  el.classList.remove('yellow','red');
+  if (pct < 25) el.classList.add('red');
+  else if (pct < 50) el.classList.add('yellow');
+}
+
+function setBattleActions(enabled) {
+  ['attackBtn','captureBtn','fleeBtn'].forEach(id => {
+    document.getElementById(id).disabled = !enabled;
+  });
+}
+
+function showCapture() {
+  const opts = document.getElementById('captureOptions');
+  opts.style.display = opts.style.display === 'none' ? 'flex' : 'none';
+  updateBallCounts();
+}
+
+function updateBallCounts() {
+  if (!myPlayer) return;
+  document.getElementById('ballCount0').textContent = myPlayer.items.pokeball || 0;
+  document.getElementById('ballCount1').textContent = myPlayer.items.greatball || 0;
+  document.getElementById('ballCount2').textContent = myPlayer.items.ultraball || 0;
+}
+
+function battleAction(action, item) {
+  setBattleActions(false);
+  document.getElementById('captureOptions').style.display = 'none';
+  socket.emit('battleAction', { action, item });
+}
+
+socket.on('battleResult', (result) => {
+  myPlayer = result.player;
+  updateHud();
+
+  result.messages.forEach(m => addLog(m));
+
+  if (result.wild && !result.victory && !result.caught && !result.fled) {
+    updateBattleUI(result.wild);
+    setBattleActions(true);
+  }
+
+  if (result.victory || result.caught || result.defeat || result.fled) {
+    setBattleActions(false);
+    setTimeout(() => {
+      endBattle();
+    }, 2000);
+  }
+
+  if (result.leveled || result.evolved) renderTeam();
+});
+
+function endBattle() {
+  document.getElementById('worldView').style.display = 'block';
+  document.getElementById('battleView').style.display = 'none';
+  document.getElementById('encounterBtn').disabled = false;
+  document.getElementById('encounterBtn').textContent = '🌿 SEARCH FOR POKÉMON';
+  document.getElementById('battleLog').innerHTML = '';
+  renderTeam();
+}
+
+function addLog(msg) {
+  const log = document.getElementById('battleLog');
+  const p = document.createElement('p');
+  p.textContent = '▶ '+msg;
+  log.appendChild(p);
+  log.scrollTop = log.scrollHeight;
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// TEAM
+// ──────────────────────────────────────────────────────────────────────────────
+function renderTeam() {
+  if (!myPlayer) return;
+  const g = document.getElementById('teamGrid');
+  g.innerHTML = myPlayer.pokemon.map((pk, i) => {
+    const hpPct = (pk.currentHp/pk.maxHp)*100;
+    const xpNeeded = pk.level * pk.level * 10;
+    const xpPct = Math.min(100,(pk.xp/xpNeeded)*100);
+    return `
+    <div class="poke-card ${i===myPlayer.activePokemonIndex?'active-poke':''}" onclick="setActivePoke(${i})">
+      <img src="${spriteUrl(pk.id)}" class="poke-sprite"/>
+      <div class="pk-name">${pk.name}</div>
+      <div class="pk-lv">Lv.${pk.level}</div>
+      <div class="hp-wrap">
+        <div class="hp-label">HP ${pk.currentHp}/${pk.maxHp}</div>
+        <div class="hp-bar-bg"><div class="hp-bar-fill ${hpPct<25?'red':hpPct<50?'yellow':''}" style="width:${hpPct}%"></div></div>
+      </div>
+      <div class="xp-bar-bg"><div class="xp-bar-fill" style="width:${xpPct}%"></div></div>
+      ${i===myPlayer.activePokemonIndex?'<div style="font-family:\'Press Start 2P\',monospace;font-size:7px;color:var(--green);margin-top:6px;">★ ACTIVE</div>':''}
+    </div>`;
+  }).join('');
+}
+
+function setActivePoke(i) {
+  if (!myPlayer) return;
+  myPlayer.activePokemonIndex = i;
+  renderTeam();
+  updateHud();
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// SHOP
+// ──────────────────────────────────────────────────────────────────────────────
+function renderShop() {
+  const g = document.getElementById('shopGrid');
+  g.innerHTML = SHOP_ITEMS.map(item => `
+    <div class="shop-item">
+      <div class="item-name">${item.name}</div>
+      <div class="item-cost">💰 ${item.cost}</div>
+      <div class="item-desc">${item.desc}</div>
+      <button class="btn btn-yellow" onclick="buyItem('${item.id}')">BUY</button>
+    </div>
+  `).join('');
+}
+
+function buyItem(itemId) {
+  socket.emit('buyItem', { itemId });
+}
+
+socket.on('shopResult', (result) => {
+  if (result.error) return notify('⚠ '+result.error);
+  myPlayer = result.player;
+  updateHud();
+  renderTeam();
+  document.getElementById('shopCoinsDisplay').textContent = myPlayer.coins;
+  notify('Purchased!');
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// HUD
+// ──────────────────────────────────────────────────────────────────────────────
+function updateHud() {
+  if (!myPlayer) return;
+  const pk = myPlayer.pokemon[myPlayer.activePokemonIndex];
+  document.getElementById('hudName').textContent = myPlayer.name;
+  document.getElementById('hudLevel').textContent = pk ? `Lv.${pk.level} ${pk.name}` : '';
+  document.getElementById('hudCoins').textContent = `💰 ${myPlayer.coins}`;
+  document.getElementById('hudRoom').textContent = myRoomCode ? `Room: ${myRoomCode}` : '';
+  document.getElementById('shopCoinsDisplay').textContent = myPlayer.coins;
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// PvP
+// ──────────────────────────────────────────────────────────────────────────────
+let roomPlayersCache = [];
+
+socket.on('roomUpdate', (room) => {
+  if (!room) return;
+  roomPlayersCache = room.players;
+  renderPvpList();
+  // update lobby UI too
+  document.getElementById('playerCount').textContent = room.players.length;
+  document.getElementById('playerListEl').innerHTML = room.players.map(p => `
+    <div class="player-row ${p.id===socket.id?'is-you':''}">
+      <img src="${spriteUrl(1)}" style="width:40px;height:40px;image-rendering:pixelated;"/>
+      <div>
+        <div class="pname">${p.name}${p.id===socket.id?' (YOU)':''}</div>
+        <div class="ppoke">🎴 ${p.pokemon}</div>
+      </div>
+      ${p.id===room.host?'<span class="host-badge">★ HOST</span>':''}
+    </div>
+  `).join('');
+});
+
+function renderPvpList() {
+  const list = document.getElementById('pvpList');
+  const others = roomPlayersCache.filter(p => p.id !== socket.id);
+  if (!others.length) {
+    list.innerHTML = '<p style="color:var(--muted)">No other players in room yet.</p>';
+    return;
+  }
+  list.innerHTML = others.map(p => `
+    <div class="pvp-row">
+      <img src="${spriteUrl(1)}" style="width:40px;height:40px;image-rendering:pixelated;"/>
+      <span class="pvp-name">${p.name}</span>
+      <button class="challenge-btn" onclick="challengePlayer('${p.id}')">⚔ BATTLE</button>
+    </div>
+  `).join('');
+}
+
+function challengePlayer(targetId) {
+  socket.emit('challengePlayer', { targetId });
+  notify('Challenge sent!');
+}
+
+socket.on('pvpChallenge', ({ challengerId, challengerName }) => {
+  currentChallengerId = challengerId;
+  document.getElementById('challengerName').textContent = challengerName;
+  document.getElementById('challengeNotif').style.display = 'block';
+});
+
+function acceptChallenge() {
+  document.getElementById('challengeNotif').style.display = 'none';
+  socket.emit('acceptPvp', { challengerId: currentChallengerId });
+}
+
+function declineChallenge() {
+  document.getElementById('challengeNotif').style.display = 'none';
+  currentChallengerId = null;
+}
+
+socket.on('pvpStart', ({ opponent }) => {
+  pvpOpponentData = opponent;
+  openPvpModal(opponent);
+});
+
+function openPvpModal(opponent) {
+  if (!myPlayer) return;
+  const myPk = myPlayer.pokemon[myPlayer.activePokemonIndex];
+  document.getElementById('pvpMySprite').src = spriteUrl(myPk.id);
+  document.getElementById('pvpMyName').textContent = myPk.name;
+  document.getElementById('pvpMyHp').style.width = '100%';
+  document.getElementById('pvpOppSprite').src = spriteUrl(opponent.pokemon.id);
+  document.getElementById('pvpOppName').textContent = opponent.pokemon.name;
+  document.getElementById('pvpOppHp').style.width = '100%';
+  document.getElementById('pvpLog').innerHTML = '';
+  document.getElementById('pvpAttackBtn').disabled = false;
+  document.getElementById('pvpCloseBtn').style.display = 'none';
+  document.getElementById('pvpBattleModal').classList.add('show');
+  addPvpLog(`Battle vs ${opponent.name}! GO!`);
+}
+
+function pvpAttack() {
+  document.getElementById('pvpAttackBtn').disabled = true;
+  socket.emit('pvpAction', { action:'attack' });
+}
+
+socket.on('pvpUpdate', ({ myPk, oppPk, message }) => {
+  addPvpLog(message);
+  const myPct = (myPk.currentHp/myPk.maxHp)*100;
+  const oppPct = (oppPk.currentHp/oppPk.maxHp)*100;
+  document.getElementById('pvpMyHp').style.width = Math.max(0,myPct)+'%';
+  document.getElementById('pvpOppHp').style.width = Math.max(0,oppPct)+'%';
+  document.getElementById('pvpAttackBtn').disabled = false;
+});
+
+socket.on('pvpResult', ({ won, messages, player }) => {
+  myPlayer = player;
+  updateHud();
+  messages.forEach(m => addPvpLog(m));
+  document.getElementById('pvpAttackBtn').disabled = true;
+  document.getElementById('pvpCloseBtn').style.display = 'block';
+  if (won) addPvpLog('🏆 YOU WIN!');
+  else addPvpLog('💀 YOU LOSE!');
+});
+
+function closePvpModal() {
+  document.getElementById('pvpBattleModal').classList.remove('show');
+}
+
+function addPvpLog(msg) {
+  const log = document.getElementById('pvpLog');
+  const p = document.createElement('p');
+  p.textContent = '▶ '+msg;
+  log.appendChild(p);
+  log.scrollTop = log.scrollHeight;
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// UI HELPERS
+// ──────────────────────────────────────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function showTab(id) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  const idx = ['tabWorld','tabTeam','tabShop','tabPvP'].indexOf(id);
+  document.querySelectorAll('.tab')[idx]?.classList.add('active');
+
+  if (id === 'tabTeam') renderTeam();
+  if (id === 'tabPvP') renderPvpList();
+}
+
+let notifTimer;
+function notify(msg) {
+  const n = document.getElementById('notif');
+  n.textContent = msg;
+  n.style.display = 'block';
+  clearTimeout(notifTimer);
+  notifTimer = setTimeout(() => { n.style.display = 'none'; }, 3000);
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// SOLO MODE (no room needed)
+// ──────────────────────────────────────────────────────────────────────────────
+// Allow solo play by adding a "Play Solo" button
+document.addEventListener('DOMContentLoaded', () => {
+  init();
+
+  // Add solo play option
+  const loginBox = document.querySelector('#loginScreen .pixel-box');
+  const soloBtn = document.createElement('button');
+  soloBtn.className = 'btn btn-blue';
+  soloBtn.style.width = '100%';
+  soloBtn.style.marginTop = '10px';
+  soloBtn.textContent = '🎮 PLAY SOLO (Skip Room)';
+  soloBtn.onclick = () => {
+    const name = document.getElementById('playerNameInput').value.trim();
+    if (!name) return notify('Enter your name!');
+    socket.emit('register', { name, starterId: selectedStarterId });
+    // After register, auto-create room and start
+    socket.once('registered', () => {
+      socket.emit('createRoom');
+      socket.once('roomCreated', () => {
+        socket.emit('startGame');
+      });
+    });
+  };
+  loginBox.appendChild(soloBtn);
+});
+</script>
+</body>
+</html>
